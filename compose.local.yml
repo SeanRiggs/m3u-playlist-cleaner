@@ -1,0 +1,13 @@
+# Optional player URL on the Docker host. Run the cleaner first.
+services:
+  playlist:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:${PLAYLIST_PORT:-8080}:80"
+    volumes:
+      - type: bind
+        source: ${PLAYLIST_FILE:-./playlist.m3u}
+        target: /usr/share/nginx/html/clean.m3u
+        read_only: true
+        bind:
+          create_host_path: false
