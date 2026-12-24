@@ -2,6 +2,8 @@
 
 **m3u-playlist-cleaner** combines `.m3u` and `.m3u8` playlists, checks channel URLs and stream availability, and writes the channels that pass validation to a cleaned playlist. Run it with Docker using your own playlist directory.
 
+**Looking for `http://localhost:8080/clean.m3u`?** The cleaner writes a file and exits. Open `playlist.m3u` in your player, or [serve the cleaned playlist locally](#play-a-cleaned-playlist-by-url) if your player needs an HTTP address.
+
 [![Typing SVG](https://readme-typing-svg.herokuapp.com?color=%2336BCF7&lines=Perfect+Your+IPTV+Experience!)](https://git.io/typing-svg)
 
 ## Features
@@ -85,14 +87,34 @@ docker run --rm -v "/path/to/your/m3u/files:/var/tmp/m3u" seanriggs/m3u-playlist
 - The container runs once and exits after processing the playlists. Each run reads all matching input files, including a previous output playlist if it remains in the input directory.
 - The working directory only matters when building from source. You can run the pre-built image from any directory.
 
-**Execution and Removal**
+## Play a cleaned playlist by URL
 
-When you run this command, Docker will:
+Start with the [pre-built image](#use-the-pre-built-image) above. A stopped container is normal after the cleaner finishes. Check the host folder you mounted for `playlist.m3u` and the latest entry in `validator.log`. If your player accepts files, open the playlist directly. No web server is needed.
 
-- Start an instance of the <code>m3u-playlist-cleaner</code> container.
-- Enable interaction with the container via the command line if necessary.
-- Ensure files created or modified in the container's <code>/var/tmp/m3u</code> directory are saved to the corresponding host directory.
-- Remove the container automatically once it stops running to free up resources without manual intervention.
+**For a player on the Docker host that needs a URL**, use this optional example with Docker Compose v2. The cleaner itself has no HTTP listener. Setting `OUTPUT_FILE` to a different filename or adding `-p 8080:80` to the cleaner alone will not serve it.
+
+1. Save [compose.local.yml](compose.local.yml) next to the generated `playlist.m3u`. Open a terminal in that folder.
+2. Start the local web server and check the response:
+
+   ```bash
+   docker compose -f compose.local.yml up -d
+   curl -fsSI http://localhost:8080/clean.m3u
+   ```
+
+3. Look for `200 OK`, then open `http://localhost:8080/clean.m3u` in your player. A browser may download the playlist; that is expected.
+4. To stop serving it, run `docker compose -f compose.local.yml down` from the same folder. This leaves your playlist in place.
+
+The example mounts **only the cleaned file**, read-only, into Nginx. The URL uses the name `clean.m3u` even though the file on disk is `playlist.m3u`. The server does not rerun the cleaner, relay the streams, or provide authentication. Playlists can contain private stream credentials. Keep the loopback binding and do not expose the port to the Internet.
+
+| Symptom | What to check |
+| --- | --- |
+| No output, or an old playlist | Look for a fresh success message in the log. If no channels pass validation, no new file is written and an old one may remain. Check the input mount and file extensions. |
+| Connection refused | Run `docker compose -f compose.local.yml ps` on the Docker host. Try `http://127.0.0.1:8080/clean.m3u` if localhost resolves to IPv6 only. |
+| Phone, TV or another container cannot connect | `localhost` means the device or container running the player. This example listens only on the Docker host. Transfer the file to that device or use a separately secured media server. |
+| Different filename or port | In a `.env` file next to the Compose file, set `PLAYLIST_FILE=./my-output.m3u` or `PLAYLIST_PORT=8085` as needed. Use the chosen port in the URL. |
+| Missing file, 403 or 404 | Confirm the configured path is an existing, readable file and the URL ends in `/clean.m3u`. If you replaced the file, repeat `docker compose -f compose.local.yml up -d --force-recreate` to refresh the file mount. |
+
+When reporting a problem, include the player device, Docker host OS, HTTP status or error, and whether the file was generated. Remove private URLs, tokens and credentials from any logs or commands you share.
 
 ### Logs
 
@@ -202,5 +224,7 @@ To check the Alpine Docker runtime as well, build from the application directory
 docker build -t m3u-playlist-cleaner:test m3u-playlist-cleaner
 docker run --rm --entrypoint php m3u-playlist-cleaner:test -l /var/tmp/playlist_validator.php
 ```
+
+On Linux with Docker Compose v2 and port 8080 free, run `python3 tests/check_local_playback.py` after building the test image. It uses a synthetic stream, checks the default output, compares the HTTP response with the generated file, and confirms that the input playlist and log are not served.
 
 The published `latest` image includes the `.m3u8` discovery fix. Use `docker pull seanriggs/m3u-playlist-cleaner:latest` to update a cached image, or rebuild from source using the command above.

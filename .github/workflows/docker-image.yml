@@ -3,6 +3,8 @@ name: Docker image
 on:
   push:
     branches: [main]
+    # Only rebuild and publish on main when the image's build context changes.
+    paths: ['m3u-playlist-cleaner/**']
   pull_request:
   workflow_dispatch:
 
@@ -35,6 +37,8 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/container-bin/php"
           PATH="$RUNNER_TEMP/container-bin:$PATH" python3 -m unittest discover -s tests -v
+      - name: Verify default output and optional localhost playback
+        run: python3 tests/check_local_playback.py
       - name: Export tested image
         run: |
           docker tag m3u-playlist-cleaner:test seanriggs/m3u-playlist-cleaner:sha-${{ github.sha }}
