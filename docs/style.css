@@ -27,6 +27,7 @@ h1 span{color:#ee6229}
 .art{display:block;max-width:92%;height:auto;margin:0 auto 13px}
 h2{font-weight:730;letter-spacing:-.04em;font-size:25px;line-height:1.25}
 .formats,#filename{font-size:14px;color:var(--muted);margin-top:7px;overflow-wrap:anywhere;max-width:100%}
+#note{margin-top:18px;max-width:45ch;font-size:14px;color:var(--green)}
 .icon{flex-shrink:0;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .primary{align-self:center;justify-content:center;gap:10px;padding:14px 24px;border-radius:12px;background:var(--ink);color:white;font-weight:680;letter-spacing:-.2px;margin-top:24px;text-decoration:none;min-height:52px}
 .primary:hover{background:#27534c}

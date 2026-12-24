@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 
-from test_playlist_discovery import QuietHandler
+from test_playlist_discovery import QuietHandler, TS
 
 
 def fetch(path):
@@ -36,7 +36,7 @@ def check(directory):
         return subprocess.run(args, cwd=directory, env=env, check=True, text=True,
                               stdout=subprocess.PIPE, timeout=120).stdout
 
-    (directory / "stream").write_bytes(b"x" * 2048)
+    (directory / "stream").write_bytes(TS)
     handler = partial(QuietHandler, directory=str(directory))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/stream"

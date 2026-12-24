@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { cleanPlaylist } = require('../docs/cleaner.js');
 
 test('preserves guide data, Unicode, options, and distinct sources in order', () => {
-  const info = '#EXTINF:-1 tvg-id="A" group-title="News" tvg-logo="https://img.invalid/a.png",Música, 東京';
+  const info = '#EXTINF:-1 tvg-id="A" group-title="News" tvg-logo="https://img.invalid/a.png",Televisión, 東京';
   const options = '#EXTVLCOPT:http-referrer=https://origin.invalid/';
   const url = 'https://example.invalid/live.m3u8?a=%20&b=1';
   const first = [info, options, url].join('\n');
@@ -18,25 +18,25 @@ test('preserves guide data, Unicode, options, and distinct sources in order', ()
 });
 
 test('handles BOM, CRLF, plain paths, comments, and repeat cleanup', () => {
-  const result = cleanPlaylist('\uFEFF#EXTM3U\r\n# comment\r\n\r\n  ../My songs/a.mp3  \r\n../My songs/a.mp3\r\nC:\\Music\\2.mp3');
-  assert.equal(result.text, '#EXTM3U\n# comment\n../My songs/a.mp3\nC:\\Music\\2.mp3\n');
+  const result = cleanPlaylist('\uFEFF#EXTM3U\r\n# comment\r\n\r\n  ../TV shows/a.ts  \r\n../TV shows/a.ts\r\nC:\\Videos\\2.ts');
+  assert.equal(result.text, '#EXTM3U\n# comment\n../TV shows/a.ts\nC:\\Videos\\2.ts\n');
   assert.equal(cleanPlaylist(result.text).text, result.text);
   assert.equal(result.duplicates, 1);
 });
 
 test('incomplete entries do not steal the next link or leak their options', () => {
-  const src = '#EXTM3U\n#EXTINF:-1,Missing\n#EXTVLCOPT:http-user-agent=abc\n#EXTINF:-1,Keep\na.mp3\n#EXTINF:-1,Missing too';
+  const src = '#EXTM3U\n#EXTINF:-1,Missing\n#EXTVLCOPT:http-user-agent=abc\n#EXTINF:-1,Keep\na.ts\n#EXTINF:-1,Missing too';
   const result = cleanPlaylist(src);
-  assert.equal(result.text, '#EXTM3U\n#EXTINF:-1,Keep\na.mp3\n');
+  assert.equal(result.text, '#EXTM3U\n#EXTINF:-1,Keep\na.ts\n');
   assert.equal(result.missing, 2);
   assert.equal(cleanPlaylist(src, { incomplete: false }).text, src + '\n');
 });
 
 test('users can keep repetitions or preserve formatting', () => {
-  const src = '\uFEFF#EXTM3U\r\n\r\n a.mp3 \r\n a.mp3 \r\n#EXTINF:-1,Extra';
+  const src = '\uFEFF#EXTM3U\r\n\r\n a.ts \r\n a.ts \r\n#EXTINF:-1,Extra';
   assert.equal(cleanPlaylist(src, { dedupe: false }).kept, 2);
   assert.equal(cleanPlaylist(src, { tidy: false, incomplete: false, dedupe: false }).text, src);
-  assert.equal(cleanPlaylist(src, { tidy: false, incomplete: false }).text, '\uFEFF#EXTM3U\r\n\r\n a.mp3 \r\n#EXTINF:-1,Extra');
+  assert.equal(cleanPlaylist(src, { tidy: false, incomplete: false }).text, '\uFEFF#EXTM3U\r\n\r\n a.ts \r\n#EXTINF:-1,Extra');
 });
 
 test('declines HLS media and multivariant manifests, but keeps links to them', () => {
