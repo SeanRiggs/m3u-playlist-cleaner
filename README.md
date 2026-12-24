@@ -2,19 +2,19 @@
 
 Choose the cleaner that fits the job:
 
-- **[Browser cleaner](#clean-a-file-in-your-browser)** — select a file, review the cleanup counts and download a new copy. No installation, accounts or uploads.
+- **[Open the browser cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/)** — select a file, review the cleanup counts and download a new copy. No installation, accounts or uploads.
 - **[Docker cleaner](#use-the-pre-built-image)** — combine playlists and check whether the streams respond. Runs on your machine and writes `playlist.m3u`.
 - **[Local playback URL](#play-a-cleaned-playlist-by-url)** — optionally serve the Docker output to a player on the same computer at `http://localhost:8080/clean.m3u`.
 
 ## Clean a file in your browser
 
-**Choose playlist** or drop a UTF-8 `.m3u` or `.m3u8` file (up to 20 MB and 250,000 lines). Use **Try a sample playlist** to see how it works. Adjust the switches, then click **Download playlist** to save a new file such as `channels-clean.m3u8`. Your original stays untouched. For relative paths, keep the new playlist next to the original.
+[Open M3U Cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/), then select **Choose playlist** or drop a UTF-8 `.m3u` or `.m3u8` file (up to 20 MB and 250,000 lines). Use **Try a sample playlist** to see how it works. Adjust the switches, then click **Download playlist** to save a new file such as `channels-clean.m3u8`. Your original stays untouched. For relative paths, keep the new playlist next to the original.
 
 By default the browser keeps the first copy of an exact entry, skips `#EXTINF` labels missing a path, and tidies whitespace. It keeps channel order, distinct URLs, group information and playback options. Turn off duplicate removal if a song should play more than once. HLS playback manifests containing `#EXT-X-` tags are rejected to protect segment order; channel lists linking to HLS streams are supported.
 
 All processing happens on your device. The page does not contact the stream provider or load logos from your playlist. **It does not check for dead streams** — use Docker for that. A downloaded playlist can still contain private URLs or access tokens; keep it private.
 
-To run the [browser app](docs/) locally from a checkout, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:8000/`. To publish your own copy with GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → /docs → Save**. Only the static website belongs in that folder.
+To run the [browser app](docs/) locally from a checkout, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:8000/`. This project's public page serves a tested copy of the contents of `docs/` from the root of the `gh-pages` branch. Changes on `main` need to be published to that branch to go live. To publish your own copy directly from GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → /docs → Save**. Only the static website belongs in that folder.
 
 ## Docker features
 
