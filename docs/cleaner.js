@@ -12,7 +12,7 @@ function cleanPlaylist(text, { dedupe = true, incomplete = true, tidy = true } =
     throw new Error('This doesn’t look like an M3U playlist. Choose a plain-text .m3u or .m3u8 file.');
   }
   if (lines.some(line => /^#EXT-X-/i.test(line.trim()))) {
-    throw new Error('This is an HLS playback manifest. Choose a channel or music playlist instead. No segments were changed.');
+    throw new Error('This is an HLS playback manifest. Choose a TV channel list instead. No segments were changed.');
   }
 
   const output = [];

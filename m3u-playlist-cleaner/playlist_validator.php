@@ -1,5 +1,6 @@
 <?php
-include 'vendor/autoload.php';
+require __DIR__ . '/vendor/autoload.php';
+require __DIR__ . '/stream_check.php';
 
 use M3uParser\M3uParser;
 
@@ -19,137 +20,118 @@ function logEvent($message) {
     echo $logMessage; // Output to terminal
 }
 
-$obj = new M3uParser();
-$obj->addDefaultTags();
+// Preserve the text of IPTV tags, including playback options the library
+// would otherwise ignore. Never send user-supplied headers to a probe.
+final class ChannelTag implements \M3uParser\Tag\ExtTagInterface {
+    public function __construct(public ?string $lineStr = null) {}
+    public static function isMatch(string $lineStr): bool {
+        return (bool)preg_match('/^#(?:EXTINF|EXTTV|EXTLOGO|EXTGRP|EXTVLCOPT|EXTHTTP|KODIPROP)\s*:/i', $lineStr);
+    }
+    public function __toString(): string {
+        return $this->lineStr ?? '';
+    }
+}
+
+if (!extension_loaded('curl')) {
+    fwrite(STDERR, "Stream checks require PHP's curl extension.\n");
+    exit(1);
+}
+
+$parser = new M3uParser();
+$parser->addTag(ChannelTag::class);
 $files = array_merge(
     glob($config['m3uDirectory'] . '/*.m3u') ?: [],
     glob($config['m3uDirectory'] . '/*.m3u8') ?: []
 );
 sort($files, SORT_STRING);
-$urlCache = []; // Define the cache outside of the function to persist it
 
-$a = [];
+$seen = $checks = $channels = [];
+$counts = ['responded' => 0, 'uncertain' => 0, 'removed' => 0, 'duplicates' => 0];
 foreach ($files as $file) {
-    try {
-        $data = $obj->parseFile($file);
-
-        foreach ($data as $entry) {
-            $suffix = '';
-            $normalizedChannelName = normalizeChannelName($entry->getExtTags()[0]->getTitle());
-            $normalizedChannelKey = normalizeChannelKey($normalizedChannelName);
-
-            if (isset($a[$normalizedChannelKey]) && $a[$normalizedChannelKey]['path'] == $entry->getPath()) {
-                logEvent("Skipping duplicate entry for '$normalizedChannelName'.");
-                continue;
+    if (!is_file($file) || realpath($file) === realpath($config['outputFile'])) continue;
+    $input = @file_get_contents($file);
+    if ($input === false) {
+        logEvent('Could not read an input playlist.');
+        continue;
+    }
+    if (preg_match('/^\s*#EXT-X-/mi', $input)) {
+        logEvent('Skipped an HLS playback manifest. Use a channel list as input.');
+        continue;
+    }
+    foreach ($parser->parse($input) as $entry) {
+        try {
+            $url = $entry->getPath();
+        } catch (TypeError $e) {
+            // The parser represents a trailing label without a URL as a null path.
+            $counts['removed']++;
+            logEvent('Removed an incomplete channel (missing address).');
+            continue;
+        }
+        $tags = [];
+        $name = '';
+        $options = false;
+        foreach ($entry->getExtTags() as $tag) {
+            $line = (string)$tag;
+            if (preg_match('/^#EXTINF\s*:/i', $line)) {
+                if ($name !== '') {
+                    // An orphan label must not steal the next channel's address.
+                    $counts['removed']++;
+                    $tags = [];
+                    $options = false;
+                }
+                $name = trim(substr($line, strpos($line, ',') + 1)) ?: 'Unnamed channel';
             }
-
-            try {
-                if (!validUrl($entry->getPath(), $urlCache)) {
-                    logEvent("'$normalizedChannelName' does not have a valid URL; skipping.");
-                    continue;
-                }
-
-                if (!validStream($entry->getPath())) {
-                    logEvent("'$normalizedChannelName' does not have a valid stream; skipping.");
-                    continue;
-                }
-
-                if ($suffix) {
-                    $entry->getExtTags()[0]->setTitle($normalizedChannelName . $suffix);
-                    $entry->getExtTags()[0]->setAttribute('tvg-name', $normalizedChannelName . $suffix);
-                }
-
-                $a[$normalizedChannelKey . $suffix] = ['entry' => $entry->__toString()];
-            } catch (Exception $e) {
-                logEvent("Error processing entry for '$normalizedChannelName': " . $e->getMessage());
-            }
+            if (preg_match('/^#(?:EXTVLCOPT|EXTHTTP|KODIPROP)\s*:/i', $line)) $options = true;
+            $tags[] = $line;
         }
-    } catch (Exception $e) {
-        logEvent("Error parsing file '$file': " . $e->getMessage());
-    }
-}
 
-ksort($a);
-writePlaylist($a, $config['outputFile']); // Specify the output filename
-
-function normalizeChannelKey($channelName) {
-    return strtolower(preg_replace('/[^\w]/', '', $channelName));
-}
-
-function normalizeChannelName($channelName) {
-    return strlen(trim($channelName, ':')) ? trim($channelName) : 'Unknown';
-}
-
-function validUrl($url, &$cache) {
-    try {
-        if (!filter_var($url, FILTER_VALIDATE_URL)) {
-            logEvent("Invalid URL format: $url");
-            return false;
+        $record = implode("\n", [...$tags, $url]);
+        if (isset($seen[$record])) {
+            $counts['duplicates']++;
+            continue;
         }
-        $components = parse_url($url);
-        $cacheKey = $components['scheme'] . $components['host'] . @$components['port'];
-        
-        if (isset($cache[$cacheKey])) return $cache[$cacheKey];
-
-        $live = pingPort($components['host'], $components['scheme'], @$components['port']);
-        $cache[$cacheKey] = $live;
-        return $live;
-    } catch (Exception $e) {
-        logEvent("Error validating URL '$url': " . $e->getMessage());
-        return false;
-    }
-}
-
-function validStream($url) {
-    try {
-        $context = stream_context_create(['http' => ['timeout' => 5]]);
-        $section = @file_get_contents($url, false, $context, 0, 1024);
-        if ($section === false) {
-            logEvent("Stream validation failed, unable to read: $url");
-            return false;
+        $seen[$record] = true;
+        if ($options || (str_contains($url, '|') && preg_match('~^https?://~i', $url))) {
+            [$status, $reason] = ['uncertain', 'custom player options'];
+        } else {
+            [$status, $reason] = $checks[$url] ??= checkStream($url);
         }
-        return strlen($section) === 1024;
-    } catch (Exception $e) {
-        logEvent("Error validating stream '$url': " . $e->getMessage());
-        return false;
-    }
-}
-
-function writePlaylist($array, $filename) {
-    if (!count($array)) {
-        logEvent("No channels available to write to the playlist.");
-        return;
-    }
-    $fp = fopen($filename, 'w');
-    if ($fp === false) {
-        logEvent("Failed to open file: $filename");
-        return;
-    }
-    fwrite($fp, "#EXTM3U\n");
-    foreach ($array as $channel) {
-        if (fwrite($fp, $channel['entry'] . "\n") === false) {
-            logEvent("Failed to write channel data to file: $filename");
-            break;
+        $counts[$status]++;
+        $label = $name && !preg_match('~://|[?=&]|[[:cntrl:]]~', $name) ? $name : 'Channel #' . count($seen);
+        if ($status === 'removed') {
+            logEvent("Removed: $label ($reason).");
+            continue;
         }
-    }
-    if (!fclose($fp)) {
-        logEvent("Failed to close file after writing: $filename");
-    } else {
-        logEvent("Playlist written successfully to $filename");
+        if ($status === 'uncertain') logEvent("Kept for review: $label ($reason).");
+        $channels[] = ['key' => strtolower(preg_replace('/[^\w]/', '', $name)), 'entry' => $record];
     }
 }
 
-function pingPort($host, $proto, $port = null) {
-    if ($port === null) {
-        $port = ($proto === 'https') ? 443 : (($proto === 'http') ? 80 : (($proto === 'rtmp') ? 1935 : (($proto === 'rtsp') ? 554 : null)));
-    }
-    $errno = 0;
-    $errstr = '';
-    $resource = @fsockopen($host, $port, $errno, $errstr, 5);
-    if ($resource === false) {
-        logEvent("Failed to ping port: $errstr ($errno)");
-        return false;
-    }
-    fclose($resource);
-    return true;
+logEvent("Stream checks: {$counts['responded']} responded, {$counts['uncertain']} kept for review, "
+    . "{$counts['removed']} removed, {$counts['duplicates']} duplicates skipped.");
+usort($channels, static fn($a, $b) => strcmp($a['key'], $b['key']));
+if (!$channels) {
+    logEvent('No channels available to write to the playlist.');
+    exit(0);
 }
+
+$filename = $config['outputFile'];
+$temp = @tempnam(dirname($filename), '.playlist-');
+if ($temp === false || dirname($temp) !== realpath(dirname($filename))) {
+    if ($temp !== false) unlink($temp);
+    logEvent('Failed to create temporary output in the playlist directory.');
+    exit(1);
+}
+try {
+    $content = "#EXTM3U\n" . implode("\n", array_column($channels, 'entry')) . "\n";
+    $permissions = is_file($filename) ? fileperms($filename) & 0777 : 0666 & ~umask();
+    if (is_link($filename) || file_put_contents($temp, $content) !== strlen($content)
+        || !chmod($temp, $permissions) || !rename($temp, $filename)) {
+        throw new RuntimeException('Could not replace output playlist.');
+    }
+} catch (Throwable $e) {
+    @unlink($temp);
+    logEvent('Failed to save the playlist. Check the output path and permissions.');
+    exit(1);
+}
+logEvent("Playlist written successfully to $filename");

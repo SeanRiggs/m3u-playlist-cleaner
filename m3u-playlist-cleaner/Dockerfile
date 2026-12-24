@@ -15,7 +15,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --optimize-autoloader --no-progress
 
 # Copy the PHP script and create necessary directories
-COPY playlist_validator.php ./
+COPY playlist_validator.php stream_check.php ./
+RUN php -r 'exit(extension_loaded("curl") ? 0 : 1);'
 RUN mkdir -p /var/tmp/m3u
 
 # Set up environment variables

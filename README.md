@@ -1,54 +1,39 @@
 # m3u-playlist-cleaner
 
-Choose the cleaner that fits the job:
+Clean an IPTV channel list without losing alternate feeds that share a name.
 
-- **[Open the browser cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/)** — select a file, review the cleanup counts and download a new copy. No installation, accounts or uploads.
-- **[Docker cleaner](#use-the-pre-built-image)** — combine playlists and check whether the streams respond. Runs on your machine and writes `playlist.m3u`.
-- **[Local playback URL](#play-a-cleaned-playlist-by-url)** — optionally serve the Docker output to a player on the same computer at `http://localhost:8080/clean.m3u`.
+| What do you want to do? | Use | What it checks |
+| --- | --- | --- |
+| Tidy one TV playlist and download a copy | **[Open the browser cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/)** | Formatting, duplicates and missing links only. **No stream checks.** |
+| Combine playlists and check TV streams | **[Run the full Docker cleaner](#use-the-pre-built-image)** | Probes HTTP(S) links from your network and reports results. Keeps uncertain channels for review. |
+| Open the Docker output by URL on the same computer | [Optional local player URL](#play-a-cleaned-playlist-by-url) | Serves the file at `http://localhost:8080/clean.m3u`. This is separate from cleaning. |
 
 ## Clean a file in your browser
 
-[Open M3U Cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/), then select **Choose playlist** or drop a UTF-8 `.m3u` or `.m3u8` file (up to 20 MB and 250,000 lines). Use **Try a sample playlist** to see how it works. Adjust the switches, then click **Download playlist** to save a new file such as `channels-clean.m3u8`. Your original stays untouched. For relative paths, keep the new playlist next to the original.
+[Open M3U Cleaner](https://seanriggs.github.io/m3u-playlist-cleaner/), then select **Choose playlist** or drop a UTF-8 `.m3u` or `.m3u8` file (up to 20 MB and 250,000 lines). Adjust the switches, then click **Download playlist** to save a new file such as `channels-clean.m3u8`. Your original stays untouched. For relative paths, keep the new playlist next to the original.
 
-By default the browser keeps the first copy of an exact entry, skips `#EXTINF` labels missing a path, and tidies whitespace. It keeps channel order, distinct URLs, group information and playback options. Turn off duplicate removal if a song should play more than once. HLS playback manifests containing `#EXT-X-` tags are rejected to protect segment order; channel lists linking to HLS streams are supported.
+**Try it without your own list:** Select **Try a sample TV playlist**. The default settings keep three channels, remove one duplicate and skip one missing link. Download `sample-clean.m3u` and open it in a player such as VLC with internet access. The three links point to original, silent 8-second TV test clips on this site. They are not live broadcasts. Only your player fetches the videos.
+
+By default the browser keeps the first copy of an exact entry, skips `#EXTINF` labels missing a path, and tidies whitespace. It keeps channel order, distinct URLs, group information and playback options. Turn off duplicate removal if you want to repeat a channel. HLS playback manifests containing `#EXT-X-` tags are rejected to protect segment order; channel lists linking to HLS streams are supported.
 
 All processing happens on your device. The page does not contact the stream provider or load logos from your playlist. **It does not check for dead streams** — use Docker for that. A downloaded playlist can still contain private URLs or access tokens; keep it private.
 
 To run the [browser app](docs/) locally from a checkout, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:8000/`. This project's public page serves a tested copy of the contents of `docs/` from the root of the `gh-pages` branch. Changes on `main` need to be published to that branch to go live. To publish your own copy directly from GitHub Pages, choose **Settings → Pages → Deploy from a branch → main → /docs → Save**. Only the static website belongs in that folder.
 
-## Docker features
+## How Docker checks TV streams
 
-- **Stream Validation**: Automatically checks each channel's stream availability.
-- **Duplicate Removal**: Identifies and removes duplicate channel entries.
-- **Logging**: Detailed logs of actions performed on the playlists, including which channels were removed.
-- **Docker Integration**: Packaged into a Docker container for easy deployment and isolation.
+Use playlists you trust: the container makes network requests from your machine. It checks each distinct HTTP(S) source once per run, sorts results by channel name and removes exact duplicates. Alternate URLs, groups and supported playback options stay separate.
 
-## Docker update — October 22, 2026
+| Result in `validator.log` | What it means | In `playlist.m3u`? |
+| --- | --- | --- |
+| Responded | The sample looks like MPEG-TS, MP4, FLV or Matroska/WebM. For ordinary HLS, the check looks for media in a segment, not just a playlist. | Yes |
+| Kept for review | The check was inconclusive. Examples: timeout, access restrictions, 429, server error, missing segment, encrypted HLS, a different media host, or custom player options. Try these in your player. | Yes |
+| Removed | Missing or invalid address, unsupported address scheme, HTTP 404/410 on the channel itself, or a channel that returned HTML. | No |
+| Duplicate | The same tags and address appeared more than once. | First copy only |
 
-- Fixed `.m3u8` playlist discovery; renaming files to `.m3u` is no longer needed ([issue #2](https://github.com/SeanRiggs/m3u-playlist-cleaner/issues/2)).
-- Published the fix in `seanriggs/m3u-playlist-cleaner:latest` for AMD64, ARM64, and ARMv7.
-- Added automated regression tests, including tests inside the Docker image.
+A short HLS playlist can work, and a large login page is not video. The cleaner samples up to 16 KiB per response with a seven-second timeout per request. It follows up to four HTTP(S) redirects on the initial link. For HLS it can check one same-origin variant and one segment, without fetching keys or following child redirects. One failing variant does not invalidate a channel.
 
-If you already use the pre-built image, pull the update before running it again:
-
-```bash
-docker pull seanriggs/m3u-playlist-cleaner:latest
-```
-
-## What's New in Version 2
-
-Version 2 brings several improvements and changes over version 1:
-
-- **Improved URL Validation**: Version 2 includes enhanced URL and stream validation to ensure that only working channels are included in the playlist.
-- **Better Logging**: The logging system now prints to both a log file and the terminal for better tracking of stream validation.
-- **Configurable Options**: Version 2 allows for more configurable options through <i>environment variables</i> such as `LOG_FILE`, `OUTPUT_FILE`, and `M3U_DIRECTORY`.
-- **Streamlined Duplicate Handling**: The new version improves the handling of duplicate channels in playlists, ensuring they are handled more efficiently.
-
-For users still interested in version 1, you can switch to the `v1` branch using the following command:
-
-```bash
-git checkout v1
-```
+These checks do **not** guarantee playback, decode frames, or require FFprobe. Player-specific options (`#EXTVLCOPT`, `#KODIPROP`, `#EXTHTTP` and pipe headers) and RTSP, RTMP, UDP, RTP and SRT links are kept for review without probing. Use a TV channel list as input, not the HLS media manifest itself.
 
 ## Prerequisites
 
@@ -94,7 +79,7 @@ docker run --rm -v "/path/to/your/m3u/files:/var/tmp/m3u" seanriggs/m3u-playlist
 ```
 - Replace `/path/to/your/m3u/files` with your host playlist directory. Files must have a lowercase `.m3u` or `.m3u8` extension; subdirectories are not searched.
 - By default, `playlist.m3u` and `validator.log` are written to that same host directory. Use `OUTPUT_FILE` and `LOG_FILE` to customize their locations inside the container.
-- The container runs once and exits after processing the playlists. Each run reads all matching input files, including a previous output playlist if it remains in the input directory.
+- The container runs once and exits after processing the playlists. The configured output file is excluded from input. Keep original lists under other names. If no channels remain, no new file is written and any previous output stays in place. Check the log before using it.
 - The working directory only matters when building from source. You can run the pre-built image from any directory.
 
 ## Play a cleaned playlist by URL
@@ -128,28 +113,16 @@ When reporting a problem, include the player device, Docker host OS, HTTP status
 
 ### Logs
 
-Logs are written to <code>/var/tmp/m3u/validator.log </code> inside the Docker container. 
+The terminal and `validator.log` show a summary and the reasons for entries removed or kept for review. For example:
 
-**Additional Tips:**
-- Monitor and manage the size of log files regularly to prevent them from consuming excessive disk space on the host.
-
-**validator.log example:**
-```
-[2024-09-06 05:06:04] 'US: UP TV' does not have a valid stream; skipping.
-[2024-09-06 05:06:16] 'US: Christian TV' does not have a valid stream; skipping.
-[2024-09-06 05:06:41] 'USA  CINEMAX 5 STARMAX' does not have a valid stream; skipping.
-[2024-09-06 05:06:46] 'USA  HBO EAST' does not have a valid stream; skipping.
-[2024-09-06 05:07:02] 'USA  CINEMAX THRILLERMAX HD' does not have a valid stream; skipping.
-[2024-09-06 05:07:04] 'USA  STARZ ENCORE BLACK FHD' does not have a valid stream; skipping.
-[2024-09-06 05:07:10] 'USA  CINEMAX ACTION MAX' does not have a valid stream; skipping.
-[2024-09-06 05:07:32] 'USA  CINEMAX EAST' does not have a valid stream; skipping.
-[2024-09-06 05:07:54] 'USA  STARZ ENCORE CLASSIC' does not have a valid stream; skipping.
-[2024-09-06 05:08:05] 'USA Showtime Next' does not have a valid stream; skipping.
-[2024-09-06 05:08:26] Playlist written successfully to /var/tmp/m3u/playlist.m3u
+```text
+Kept for review: Summit News (channel: HTTP 429).
+Removed: Old feed (HTTP 410).
+Stream checks: 3 responded, 1 kept for review, 1 removed, 1 duplicates skipped.
+Playlist written successfully to /var/tmp/m3u/playlist.m3u
 ```
 
-### Configuration
-Modify the playlist_validator.php script to customize the validation logic or to change the logging verbosity as per your requirements.
+Keep playlists and logs private. Rotate the log periodically. If you use the optional local server, recreate it after replacing the playlist as described above.
 
 ## Environment Variables
 
@@ -219,16 +192,15 @@ DockerHub Link: https://hub.docker.com/r/seanriggs/m3u-playlist-cleaner
 
 For browser cleanup, run `node --test tests/browser-cleaner.test.cjs` with Node.js 22 or newer. The [browser workflow](.github/workflows/browser-cleaner.yml) also tests file selection, drag and drop, downloaded contents and network isolation in Chromium and WebKit.
 
-With PHP 8 CLI and Python 3 installed, run from the repository root:
+With PHP 8 CLI, the PHP curl extension and Python 3 installed, run from the repository root:
 
 ```bash
 php -l m3u-playlist-cleaner/playlist_validator.php
+php -l m3u-playlist-cleaner/stream_check.php
 python3 -m unittest discover -s tests -v
 ```
 
-The tests run the real validator and bundled parser against a local HTTP stream.
-They cover each supported extension alone, mixed playlists, unrelated extensions,
-and an empty directory. No external stream service is needed.
+The tests run the validator and bundled parser against a local HTTP fixture. They cover both playlist extensions, redirects, short HLS manifests, video samples, provider errors, playback options, duplicate handling and repeat runs. No external stream service or private playlist is needed.
 
 To check the Alpine Docker runtime as well, build from the application directory:
 

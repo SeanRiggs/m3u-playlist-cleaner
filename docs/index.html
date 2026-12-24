@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f7f7f3">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>M3U Playlist Cleaner · Clean a playlist in your browser</title>
-  <meta name="description" content="Remove exact duplicates, drop incomplete entries and tidy M3U or M3U8 playlists locally. No uploads or sign-in.">
+  <title>M3U Playlist Cleaner · Tidy your TV channel list</title>
+  <meta name="description" content="Remove exact duplicates, drop incomplete entries and tidy M3U or M3U8 TV playlists locally. No uploads or sign-in.">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <script src="cleaner.js" defer></script>
@@ -23,14 +23,15 @@
   </div></header>
   <main class="wrap">
     <div class="intro">
-      <h1>Clean your playlist<span>.</span></h1>
-      <p>Remove duplicates and tidy up your M3U or M3U8 file in seconds.</p>
+      <h1>Tidy your TV playlist<span>.</span></h1>
+      <p>Remove duplicates and incomplete channels in your browser. <strong>This version doesn’t test streams.</strong><br>
+        For stream checks, use the <a href="https://github.com/SeanRiggs/m3u-playlist-cleaner#use-the-pre-built-image" target="_blank" rel="noopener noreferrer">full Docker cleaner ↗</a>.</p>
     </div>
     <noscript>Enable JavaScript to process a playlist on this device.</noscript>
     <div class="workspace">
       <section id="work" aria-label="Playlist">
         <div id="start">
-          <img class="art" src="tape.svg" alt="" width="300" height="146">
+          <img class="art" src="tv.svg" alt="" width="300" height="146">
           <h2>Drop a playlist here</h2>
           <p class="formats">.m3u or .m3u8 · UTF-8 · Up to 20 MB</p>
           <input type="file" id="file" accept=".m3u,.m3u8" hidden>
@@ -38,17 +39,18 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2M2 10h20l-2 9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></svg>
             Choose playlist
           </button>
-          <button id="sample" class="text-button" type="button">Try a sample playlist</button>
+          <button id="sample" class="text-button" type="button">Try a sample TV playlist</button>
         </div>
         <div id="result" hidden>
           <div class="done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></div>
-          <h2 tabindex="-1" id="ready">Your playlist is ready</h2>
+          <h2 tabindex="-1" id="ready">Your file is ready</h2>
           <p id="filename"></p>
           <dl aria-live="polite" aria-atomic="true">
-            <div><dt>Kept</dt><dd id="kept"></dd></div>
+            <div><dt>Channels kept</dt><dd id="kept"></dd></div>
             <div><dt>Duplicates removed</dt><dd id="duplicates"></dd></div>
             <div><dt>Incomplete entries removed</dt><dd id="missing"></dd></div>
           </dl>
+          <p id="note"></p>
           <a class="primary" id="save" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download playlist</a>
           <button id="reset" class="text-button" type="button">Choose another file</button>
         </div>
@@ -63,7 +65,7 @@
       </section>
     </div>
     <div class="privacy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><p><strong>Your playlist stays on this device.</strong> No uploads, no accounts, no requests to stream providers.</p></div>
-    <footer><p>Need to check which streams respond? <a href="https://github.com/SeanRiggs/m3u-playlist-cleaner#use-the-pre-built-image" target="_blank" rel="noopener noreferrer">Use the Docker cleaner ↗</a></p>
+    <footer><p>Combining several TV playlists? <a href="https://github.com/SeanRiggs/m3u-playlist-cleaner#use-the-pre-built-image" target="_blank" rel="noopener noreferrer">Use the Docker cleaner ↗</a></p>
       <details><summary>What about HLS?</summary><p>Channel lists can contain .m3u8 stream links. HLS manifests that describe video segments or quality levels are left untouched because order and repetition matter.</p></details>
     </footer>
   </main>

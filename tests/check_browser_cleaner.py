@@ -21,7 +21,18 @@ def check(engine, url):
         assert requests and all(req.startswith(url) for req in requests)
         requests.clear()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        page.get_by_text("Try a sample playlist").click()
+        expect(page.locator(".intro")).to_contain_text("doesn’t test streams")
+        expect(page.locator(".intro a")).to_contain_text("Docker")
+        page.get_by_text("Try a sample TV playlist").click()
+        expect(page.locator("#note")).to_contain_text("test clips")
+        with page.expect_download(timeout=12000) as sample:
+            page.locator("#save").click()
+        assert sample.value.suggested_filename == "sample-clean.m3u"
+        lines = sample.value.path().read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "#EXTM3U" and len(lines) == 7
+        assert lines[2::2] == [url + "demo/" + f + ".mp4" for f in ("news", "sports", "nature")]
+        for link in lines[2::2]:
+            assert (DOCS / link.removeprefix(url)).read_bytes()[4:8] == b"ftyp"
         expect(page.locator("#kept")).to_have_text("3")
         expect(page.locator("#duplicates")).to_have_text("1")
         expect(page.locator("#missing")).to_have_text("1")
@@ -34,6 +45,7 @@ def check(engine, url):
         chooser.value.set_files({"name": "channels.m3u8", "mimeType": "audio/x-mpegurl",
                                  "buffer": ('#EXTM3U\n' + TRACK * 2).encode()})
         expect(page.locator("#kept")).to_have_text("1")
+        expect(page.locator("#note")).to_contain_text("haven’t been tested")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         with page.expect_download(timeout=12000) as download:
             page.locator("#save").click()
@@ -46,10 +58,10 @@ def check(engine, url):
         expect(page.locator("#save")).to_be_hidden()
         page.evaluate("""() => {
           const dataTransfer = new DataTransfer();
-          dataTransfer.items.add(new File(["song.mp3\\nsong.mp3"], "songs.m3u"));
+          dataTransfer.items.add(new File(["channel.ts\\nchannel.ts"], "sports.m3u"));
           document.dispatchEvent(new DragEvent("drop", {dataTransfer}));
         }""")
-        expect(page.locator("#filename")).to_have_text("songs-clean.m3u")
+        expect(page.locator("#filename")).to_have_text("sports-clean.m3u")
         expect(page.locator("#duplicates")).to_have_text("1")
         assert not requests, "Unexpected network requests during local cleanup"
         assert not errors, errors
