@@ -1,16 +1,18 @@
 'use strict';
 const $ = id => document.getElementById(id);
+// Absolute links still work when the downloaded playlist is opened outside the browser.
+const demo = new URL('demo/', document.baseURI);
 const sample = `#EXTM3U
-#EXTINF:-1 group-title="Radio",Coast Radio
-https://radio.example.invalid/coast
+#EXTINF:-1 group-title="News",Summit News
+${demo}news.mp4
 
-#EXTINF:-1 group-title="Radio",Coast Radio
-https://radio.example.invalid/coast
-#EXTINF:-1,Missing station
-#EXTINF:-1,Wildlife Live
-https://video.example.invalid/wildlife.m3u8
-#EXTINF:-1,Night Sessions
-Music/Night Sessions.mp3
+#EXTINF:-1 group-title="News",Summit News
+${demo}news.mp4
+#EXTINF:-1,Missing channel link
+#EXTINF:-1 group-title="Sports",Peak Sports
+${demo}sports.mp4
+#EXTINF:-1 group-title="Nature",Wildlife TV
+${demo}nature.mp4
 `;
 let current = null;
 let request = 0;
@@ -49,6 +51,9 @@ function refresh(focus = false) {
   $('save').href = URL.createObjectURL(file);
   $('save').download = name.replace(/(\.m3u8?)$/i, '-clean$1');
   $('filename').textContent = $('save').download;
+  $('note').textContent = current.demo
+    ? 'Open the downloaded list in VLC to watch three 8-second TV test clips. These are samples, not live broadcasts.'
+    : 'File cleaned. Streams haven’t been tested for playback.';
   for (const field of ['kept', 'duplicates', 'missing']) {
     $(field).textContent = result[field].toLocaleString();
   }
@@ -93,7 +98,7 @@ $('file').onchange = event => loadFiles(event.target.files);
 $('reset').onclick = () => { clear(); $('choose').focus(); };
 $('sample').onclick = () => {
   clear();
-  current = { name: 'sample.m3u', content: sample };
+  current = { name: 'sample.m3u', content: sample, demo: true };
   refresh(true);
 };
 $('options').onchange = () => refresh();
